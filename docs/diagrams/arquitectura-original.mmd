@@ -1,0 +1,5 @@
+flowchart LR
+    U[Usuario] -->|ingredientes / chat| W[Aplicación web]
+    W --> A[Agente IA de recetas]
+    A --> L[(LLM)]
+    W --> DB[(Historial de la sesión)]
