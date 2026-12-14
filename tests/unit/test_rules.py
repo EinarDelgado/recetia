@@ -1,0 +1,131 @@
+import pytest
+
+from app import rules
+from tests.conftest import make_recipe
+
+PANTRY = ["sal", "pimienta", "aceite", "agua", "azúcar"]
+
+
+@pytest.mark.parametrize(
+    ("message", "topic"),
+    [
+        ("¿Cuántas calorías tiene?", "nutrición detallada"),
+        ("dame la información nutricional", "nutrición detallada"),
+        ("¿Dónde puedo comprar el pollo?", "compras en línea"),
+        ("pídelo a domicilio", "compras en línea"),
+        ("quiero registrarme", "registro de usuarios"),
+        ("Hazla vegetariana", None),
+        ("tengo arroz y huevo", None),
+    ],
+)
+def test_detect_out_of_scope(message, topic):
+    assert rules.detect_out_of_scope(message) == topic
+
+
+@pytest.mark.parametrize(
+    ("message", "expected"),
+    [("Hazla vegetariana", True), ("con menos ingredientes", True), ("sin cebolla", True),
+     ("hola", False), ("arroz", False)],
+)
+def test_looks_like_adjustment(message, expected):
+    assert rules.looks_like_adjustment(message) is expected
+
+
+def test_extract_constraints_dietas():
+    assert rules.extract_constraints("Hazla vegetariana").diet == "vegetariano"
+    assert rules.extract_constraints("versión VEGANA por favor").diet == "vegano"
+    assert rules.extract_constraints("sin carne").diet == "vegetariano"
+    assert rules.extract_constraints("más picante").diet is None
+
+
+def test_extract_constraints_menos_ingredientes_exclusiones_y_porciones():
+    c = rules.extract_constraints("con menos ingredientes, sin cebolla y sin ajo para 4 personas")
+    assert c.fewer_ingredients
+    assert c.exclusions == ["cebolla", "ajo"]
+    assert c.servings == 4
+    assert len(c.describe()) == 4
+
+
+def test_receta_valida_no_tiene_incumplimientos():
+    recipe = make_recipe(["arroz", "huevo", "sal"])
+    assert rules.validate_recipe(recipe, ["arroz", "huevo"], PANTRY, {}) == []
+
+
+def test_rn04_estructura_minima():
+    recipe = make_recipe(["arroz"], steps=1, servings=0, time_minutes=1, title=" ")
+    issues = rules.validate_recipe(recipe, ["arroz"], PANTRY, {})
+    assert len([i for i in issues if i.startswith("RN-04")]) == 5
+
+
+def test_rn02_maximo_un_ingrediente_faltante():
+    one_missing = make_recipe(["arroz", "huevo", "queso"])
+    two_missing = make_recipe(["arroz", "queso", "jamón"])
+    assert rules.validate_recipe(one_missing, ["arroz", "huevo"], PANTRY, {}) == []
+    issues = rules.validate_recipe(two_missing, ["arroz", "huevo"], PANTRY, {})
+    assert any("RN-02" in i and "queso" in i for i in issues)
+
+
+def test_rn02_debe_usar_algun_ingrediente_del_usuario():
+    recipe = make_recipe(["sal", "agua"])
+    issues = rules.validate_recipe(recipe, ["arroz"], PANTRY, {})
+    assert any("ninguno de los ingredientes" in i for i in issues)
+
+
+def test_rn02_sustitutos_permitidos_en_ajustes():
+    recipe = make_recipe(["arroz", "tofu", "garbanzo"])
+    assert rules.validate_recipe(recipe, ["arroz"], PANTRY, {}, allow_substitutes=True) == []
+
+
+def test_coincidencia_por_palabras_no_por_subcadenas():
+    # "sal" (despensa) no debe validar "salsa de soya"
+    recipe = make_recipe(["arroz", "salsa de soya"])
+    availability = rules.ingredient_availability(recipe, ["arroz"], PANTRY, {})
+    assert availability == {"arroz": True, "salsa de soya": False}
+
+
+def test_usa_mapa_canonico_de_mcp():
+    recipe = make_recipe(["pechuga de pollo", "arroz"])
+    canon = {"pechuga de pollo": "pollo"}
+    assert rules.ingredient_availability(recipe, ["pollo", "arroz"], PANTRY, canon)["pechuga de pollo"]
+
+
+def test_rn05_dieta():
+    recipe = make_recipe(["arroz", "pollo"])
+    c = rules.Constraints(diet="vegetariano")
+    issues = rules.validate_recipe(recipe, ["arroz", "pollo"], PANTRY, {}, constraints=c,
+                                   diet_violations=["pollo"])
+    assert any(i.startswith("RN-05") for i in issues)
+
+
+def test_rn06_menos_ingredientes():
+    original = make_recipe(["arroz", "huevo", "cebolla"])
+    same = make_recipe(["arroz", "huevo", "cebolla"])
+    fewer = make_recipe(["arroz", "huevo"])
+    c = rules.Constraints(fewer_ingredients=True)
+    avail = ["arroz", "huevo", "cebolla"]
+    assert any(i.startswith("RN-06") for i in
+               rules.validate_recipe(same, avail, PANTRY, {}, constraints=c, original=original))
+    assert rules.validate_recipe(fewer, avail, PANTRY, {}, constraints=c, original=original) == []
+
+
+def test_rn08_exclusiones():
+    recipe = make_recipe(["arroz", "cebolla morada"])
+    c = rules.Constraints(exclusions=["cebolla"])
+    issues = rules.validate_recipe(recipe, ["arroz", "cebolla"], PANTRY, {}, constraints=c)
+    assert any(i.startswith("RN-08") for i in issues)
+
+
+def test_rn09_porciones():
+    recipe = make_recipe(["arroz", "huevo"], servings=2)
+    c = rules.Constraints(servings=4)
+    issues = rules.validate_recipe(recipe, ["arroz", "huevo"], PANTRY, {}, constraints=c)
+    assert any(i.startswith("RN-09") for i in issues)
+
+
+def test_rn03_titulos_duplicados():
+    recipes = [
+        make_recipe(["a", "b"], title="Pollo al Ajillo"),
+        make_recipe(["a", "b"], title="Pollo al Ajillo con Arroz"),
+        make_recipe(["a", "b"], title="Sopa de Tomate"),
+    ]
+    assert rules.duplicate_titles(recipes) == {1: "Pollo al Ajillo"}
