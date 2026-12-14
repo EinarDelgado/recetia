@@ -48,6 +48,23 @@ def parse_json(text: str) -> dict:
     return value
 
 
+async def _post_with_retry(url: str, payload: dict, timeout: float, headers: dict | None = None,
+                           retries: int = 1) -> httpx.Response:
+    """POST con reintento ante errores transitorios de red (p. ej. Ollama recargando el modelo)."""
+    last: Exception | None = None
+    for _ in range(retries + 1):
+        try:
+            async with httpx.AsyncClient(timeout=timeout) as client:
+                resp = await client.post(url, json=payload, headers=headers)
+                resp.raise_for_status()
+                return resp
+        except httpx.TransportError as exc:
+            last = exc
+        except httpx.HTTPError as exc:
+            raise LLMError(f"Error HTTP del proveedor LLM: {exc}") from exc
+    raise LLMError(f"No se pudo contactar al proveedor LLM: {last!r}")
+
+
 class OllamaLLM:
     def __init__(self, model: str, base_url: str, timeout: float, temperature: float):
         self.name = f"ollama:{model}"
@@ -67,12 +84,7 @@ class OllamaLLM:
                 {"role": "user", "content": user},
             ],
         }
-        try:
-            async with httpx.AsyncClient(timeout=self._timeout) as client:
-                resp = await client.post(self._url, json=payload)
-                resp.raise_for_status()
-        except httpx.HTTPError as exc:
-            raise LLMError(f"No se pudo contactar a Ollama: {exc}") from exc
+        resp = await _post_with_retry(self._url, payload, self._timeout)
         return parse_json(resp.json()["message"]["content"])
 
 
@@ -101,12 +113,7 @@ class OpenAICompatibleLLM:
                 {"role": "user", "content": user},
             ],
         }
-        try:
-            async with httpx.AsyncClient(timeout=self._timeout) as client:
-                resp = await client.post(self._url, json=payload, headers=self._headers)
-                resp.raise_for_status()
-        except httpx.HTTPError as exc:
-            raise LLMError(f"Error con el proveedor en la nube: {exc}") from exc
+        resp = await _post_with_retry(self._url, payload, self._timeout, self._headers)
         return parse_json(resp.json()["choices"][0]["message"]["content"])
 
 

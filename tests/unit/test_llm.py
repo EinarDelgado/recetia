@@ -86,3 +86,37 @@ def test_build_llm_proveedores():
         build_llm(Settings(llm_provider="openai", openai_api_key=""))
     with pytest.raises(LLMError):
         build_llm(Settings(llm_provider="desconocido"))
+
+
+async def test_ollama_reintenta_ante_error_de_red(monkeypatch):
+    attempts = {"n": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        attempts["n"] += 1
+        if attempts["n"] == 1:
+            raise httpx.ConnectError("conexión cerrada")
+        return httpx.Response(200, json={"message": {"content": '{"ok": true}'}})
+
+    transport = httpx.MockTransport(handler)
+    original = httpx.AsyncClient.__init__
+    monkeypatch.setattr(httpx.AsyncClient, "__init__",
+                        lambda self, *a, **k: original(self, *a, **{**k, "transport": transport}))
+    llm = OllamaLLM("m", "http://ollama:11434", 5, 0.2)
+    assert await llm.complete_json("s", "u", {}) == {"ok": True}
+    assert attempts["n"] == 2
+
+
+async def test_ollama_error_http_no_reintenta(monkeypatch):
+    attempts = {"n": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        attempts["n"] += 1
+        return httpx.Response(500, json={"error": "modelo no encontrado"})
+
+    transport = httpx.MockTransport(handler)
+    original = httpx.AsyncClient.__init__
+    monkeypatch.setattr(httpx.AsyncClient, "__init__",
+                        lambda self, *a, **k: original(self, *a, **{**k, "transport": transport}))
+    with pytest.raises(LLMError):
+        await OllamaLLM("m", "http://ollama:11434", 5, 0.2).complete_json("s", "u", {})
+    assert attempts["n"] == 1
