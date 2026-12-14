@@ -92,6 +92,29 @@ def extract_constraints(message: str) -> Constraints:
     return c
 
 
+_FLESH_REQUEST = re.compile(
+    r"\b(carne|pollo|pescado|cerdo|res|atun|jamon|camaron\w*|tocino|chorizo|salchicha|pavo|mariscos?)\b"
+)
+
+
+def inherit_diet(constraints: Constraints, source_tags: list[str], message: str) -> Constraints:
+    """RN-11: un ajuste conserva la dieta de la receta de origen.
+
+    Si el mensaje no pide otra dieta, se hereda la etiqueta ``vegano``/``vegetariano`` de la
+    receta original, salvo que el usuario pida explícitamente agregar carne o pescado.
+    """
+    if constraints.diet:
+        return constraints
+    if _FLESH_REQUEST.search(normalize_text(message)):
+        return constraints
+    tags = {normalize_text(t) for t in source_tags}
+    for diet in ("vegano", "vegetariano"):
+        if diet in tags:
+            constraints.diet = diet
+            break
+    return constraints
+
+
 def _matches(name: str, canon: dict[str, str], targets: set[str]) -> bool:
     key = canon.get(name, normalize_text(name))
     if key in targets:
