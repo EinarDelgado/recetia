@@ -1,0 +1,19 @@
+flowchart LR
+    U[Usuario] -->|HTTP/JSON| UI[Web UI<br/>HTML + JS]
+    UI --> API[FastAPI<br/>/api/*]
+    API --> ORQ{{Orquestador<br/>supervisor}}
+    ORQ --> R[Router<br/>intención]
+    ORQ --> D[Despensa<br/>normaliza]
+    ORQ --> C[Chef<br/>genera]
+    ORQ --> AJ[Ajustador<br/>modifica]
+    ORQ --> Q[Calidad<br/>revisa reglas]
+    Q -. feedback .-> C
+    Q -. feedback .-> AJ
+    R & D & C & AJ --> LLM[(LLM<br/>Ollama qwen2.5:3b local<br/>o API en la nube)]
+    D & AJ & Q --> MCP[[Servidor MCP<br/>recetia-kb · stdio]]
+    MCP --> KB[(Catálogo · dietas<br/>sustitutos)]
+    API --> DB[(SQLite<br/>sesiones · recetas<br/>mensajes · agent_runs)]
+    classDef agent fill:#fbe9e1,stroke:#c4532d,color:#2b2420
+    classDef infra fill:#eef3f8,stroke:#5b7896,color:#2b2420
+    class R,D,C,AJ,Q agent
+    class LLM,MCP,KB,DB infra
