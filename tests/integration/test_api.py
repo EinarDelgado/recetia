@@ -143,3 +143,42 @@ def test_busqueda_de_ingredientes_y_estadisticas(client, session_id):
     client.post(f"/api/sessions/{session_id}/suggestions", json={"ingredients": ["arroz"]})
     agents = {a["agent"] for a in client.get("/api/stats/agents").json()["agents"]}
     assert {"Despensa", "Chef", "Calidad"} <= agents
+
+
+def test_ajuste_posterior_conserva_dieta(client, session_id, fake_llm):
+    """CA-09 / RN-11 (issue #16): tras «Hazla vegetariana», un ajuste posterior no reintroduce carne.
+
+    Se simula el comportamiento real observado con qwen2.5:3b: si la petición no menciona la dieta,
+    el modelo vuelve a la receta original con pollo.
+    """
+    from app.fake_responses import adjuster
+
+    def forgetful_adjuster(system, user):
+        data = adjuster(system, user)
+        if "vegetariano" not in user.split("Restricciones obligatorias:")[-1] or "Restricciones" not in user:
+            data["recipe"]["ingredients"].insert(0, {"name": "pollo", "quantity": "300 g"})
+        return data
+
+    fake_llm.responders["[AGENTE:AJUSTADOR]"] = forgetful_adjuster
+    client.post(f"/api/sessions/{session_id}/suggestions",
+                json={"ingredients": ["pollo", "arroz", "cebolla", "tomate"], "max_recipes": 1})
+    veg = client.post(f"/api/sessions/{session_id}/chat", json={"message": "Hazla vegetariana"}).json()
+    veg_recipe = veg["recipes"][0]
+    assert "vegetariano" in veg_recipe["tags"]
+
+    body = client.post(f"/api/sessions/{session_id}/chat",
+                       json={"message": "hazla con menos ingredientes",
+                             "recipe_id": veg_recipe["id"]}).json()
+    names = [i["name"] for i in body["recipes"][0]["ingredients"]]
+    assert "pollo" not in names
+    assert "vegetariano" in body["recipes"][0]["tags"]
+
+
+def test_pedir_carne_explicitamente_no_hereda_dieta(client, session_id):
+    client.post(f"/api/sessions/{session_id}/suggestions",
+                json={"ingredients": ["pollo", "arroz", "cebolla"], "max_recipes": 1})
+    veg = client.post(f"/api/sessions/{session_id}/chat", json={"message": "Hazla vegetariana"}).json()
+    body = client.post(f"/api/sessions/{session_id}/chat",
+                       json={"message": "agrégale pollo otra vez",
+                             "recipe_id": veg["recipes"][0]["id"]}).json()
+    assert not any("vegetarian" in w.lower() for w in body["recipes"][0]["warnings"])

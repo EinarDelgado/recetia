@@ -177,7 +177,7 @@ class Orchestrator:
             raise DomainError("Primero indícame tus ingredientes para sugerirte una receta.")
         available = self.storage.get_ingredients(sid)
         pantry = await self.kb.get_pantry_basics()
-        constraints = rules.extract_constraints(message)
+        constraints = rules.inherit_diet(rules.extract_constraints(message), original.tags, message)
 
         substitutions: dict[str, list[str]] = {}
         if constraints.diet:

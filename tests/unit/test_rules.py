@@ -129,3 +129,21 @@ def test_rn03_titulos_duplicados():
         make_recipe(["a", "b"], title="Sopa de Tomate"),
     ]
     assert rules.duplicate_titles(recipes) == {1: "Pollo al Ajillo"}
+
+
+def test_rn11_hereda_dieta_de_la_receta_de_origen():
+    c = rules.inherit_diet(rules.extract_constraints("con menos ingredientes"), ["rápido", "vegetariano"],
+                           "con menos ingredientes")
+    assert c.diet == "vegetariano"
+    vegan = rules.inherit_diet(rules.Constraints(), ["vegano", "vegetariano"], "más picante")
+    assert vegan.diet == "vegano"
+
+
+def test_rn11_no_hereda_si_el_usuario_pide_carne():
+    c = rules.inherit_diet(rules.Constraints(), ["vegetariano"], "agrégale pollo")
+    assert c.diet is None
+
+
+def test_rn11_pedido_explicito_tiene_prioridad():
+    c = rules.inherit_diet(rules.extract_constraints("hazla vegana"), ["vegetariano"], "hazla vegana")
+    assert c.diet == "vegano"
