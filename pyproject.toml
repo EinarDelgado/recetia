@@ -1,0 +1,27 @@
+[project]
+name = "recetia"
+version = "1.0.0"
+description = "Sugerencia y ajuste de recetas con IA generativa multiagente + MCP"
+requires-python = ">=3.11"
+readme = "README.md"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+pythonpath = ["."]
+markers = ["llm: pruebas que requieren un modelo real (no corren en CI)"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app", "mcp_server", "tests"]
+
+[tool.coverage.run]
+source = ["app", "mcp_server"]
+omit = ["mcp_server/server.py"]
