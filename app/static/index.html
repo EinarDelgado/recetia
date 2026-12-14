@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RecetIA · Recetas con lo que tienes</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">🍳</span>
+      <div>
+        <h1>RecetIA</h1>
+        <p>Recetas con lo que tienes en casa</p>
+      </div>
+    </div>
+    <div class="status" id="status" title="Estado del sistema">conectando…</div>
+  </header>
+
+  <main class="layout">
+    <section class="panel ingredients" aria-labelledby="ing-title">
+      <h2 id="ing-title">1. Tus ingredientes</h2>
+      <form id="ing-form" autocomplete="off">
+        <label for="ing-input" class="sr-only">Agregar ingrediente</label>
+        <div class="ing-input-wrap">
+          <input id="ing-input" type="text" maxlength="60"
+                 placeholder="Ej. arroz, huevo, cebolla…" list="ing-suggestions">
+          <datalist id="ing-suggestions"></datalist>
+          <button type="submit" class="btn ghost">Agregar</button>
+        </div>
+      </form>
+      <ul id="chips" class="chips" aria-live="polite"></ul>
+      <p class="hint">Se asume que tienes sal, pimienta, aceite, agua y azúcar.</p>
+      <div class="row">
+        <label for="count">Recetas:</label>
+        <select id="count">
+          <option value="1">1</option><option value="2" selected>2</option>
+          <option value="3">3</option>
+        </select>
+        <button id="suggest-btn" class="btn primary" disabled>Sugerir recetas</button>
+      </div>
+      <div id="notice" class="notice" hidden></div>
+
+      <details class="trace" open>
+        <summary>Traza de agentes</summary>
+        <ol id="trace" class="trace-list"><li class="muted">Aún no hay actividad.</li></ol>
+      </details>
+    </section>
+
+    <section class="panel recipes" aria-labelledby="rec-title">
+      <h2 id="rec-title">2. Recetas sugeridas</h2>
+      <div id="recipes" class="recipe-grid">
+        <div class="empty">
+          <p>Agrega al menos un ingrediente y presiona <strong>Sugerir recetas</strong>.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel chat" aria-labelledby="chat-title">
+      <h2 id="chat-title">3. Ajusta por chat</h2>
+      <p class="hint" id="chat-target">Selecciona una receta para ajustarla.</p>
+      <div id="messages" class="messages" aria-live="polite"></div>
+      <div class="quick">
+        <button class="chip-btn" data-msg="Hazla vegetariana">Vegetariana</button>
+        <button class="chip-btn" data-msg="Hazla con menos ingredientes">Menos ingredientes</button>
+        <button class="chip-btn" data-msg="Hazla vegana">Vegana</button>
+        <button class="chip-btn" data-msg="Que sea para 4 personas">Para 4 personas</button>
+      </div>
+      <form id="chat-form" class="chat-form" autocomplete="off">
+        <label for="chat-input" class="sr-only">Mensaje</label>
+        <input id="chat-input" type="text" maxlength="500"
+               placeholder="Ej. sin cebolla, o «tengo pasta y tomate»">
+        <button class="btn primary" type="submit">Enviar</button>
+      </form>
+    </section>
+  </main>
+
+  <template id="recipe-tpl">
+    <article class="recipe" tabindex="0">
+      <header>
+        <h3></h3>
+        <div class="meta"></div>
+      </header>
+      <p class="desc"></p>
+      <div class="tags"></div>
+      <h4>Ingredientes</h4>
+      <ul class="ing-list"></ul>
+      <h4>Preparación</h4>
+      <ol class="steps"></ol>
+      <ul class="warnings"></ul>
+    </article>
+  </template>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

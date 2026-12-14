@@ -1,0 +1,25 @@
+erDiagram
+    SESSIONS ||--o{ SESSION_INGREDIENTS : tiene
+    SESSIONS ||--o{ RECIPES : genera
+    SESSIONS ||--o{ MESSAGES : contiene
+    SESSIONS ||--o{ AGENT_RUNS : registra
+    RECIPES ||--o{ RECIPES : "ajuste de"
+    SESSIONS { text id PK
+        text created_at
+        text updated_at }
+    SESSION_INGREDIENTS { text session_id FK
+        text name
+        text category }
+    RECIPES { text id PK
+        text session_id FK
+        text parent_id FK
+        text title
+        text data }
+    MESSAGES { int id PK
+        text session_id FK
+        text role
+        text intent }
+    AGENT_RUNS { int id PK
+        text agent
+        text status
+        int duration_ms }

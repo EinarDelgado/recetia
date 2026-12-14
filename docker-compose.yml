@@ -1,0 +1,22 @@
+services:
+  ollama:
+    image: ollama/ollama:latest
+    volumes:
+      - ollama:/root/.ollama
+    # Descargar el modelo una vez:  docker compose exec ollama ollama pull qwen2.5:3b
+  app:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      RECETIA_LLM_PROVIDER: ${RECETIA_LLM_PROVIDER:-ollama}
+      RECETIA_LLM_MODEL: ${RECETIA_LLM_MODEL:-qwen2.5:3b}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+    volumes:
+      - data:/data
+    depends_on:
+      - ollama
+volumes:
+  ollama:
+  data:

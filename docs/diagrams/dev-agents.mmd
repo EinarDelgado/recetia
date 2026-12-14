@@ -1,0 +1,12 @@
+flowchart LR
+    H((Director<br/>humano)) --> PO[product-owner<br/>specs · backlog · issues]
+    PO --> AR[architect<br/>arquitectura · API · datos]
+    AR --> DEV[developer<br/>ramas feat/*]
+    DEV --> PR{{Pull Request}}
+    PR --> REV[reviewer<br/>code review]
+    PR --> CI[GitHub Actions<br/>ruff + pytest]
+    QA[qa-tester<br/>pruebas · evals] --> PR
+    REV --> H
+    CI --> H
+    H -->|merge| MAIN[(main)]
+    OPS[devops<br/>CI · Docker] --> CI
