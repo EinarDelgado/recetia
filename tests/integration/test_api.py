@@ -182,3 +182,22 @@ def test_pedir_carne_explicitamente_no_hereda_dieta(client, session_id):
                        json={"message": "agrégale pollo otra vez",
                              "recipe_id": veg["recipes"][0]["id"]}).json()
     assert not any("vegetarian" in w.lower() for w in body["recipes"][0]["warnings"])
+
+
+def test_autocorreccion_cuando_el_ajustador_insiste_en_la_carne(client, session_id, fake_llm):
+    """Issue #17: si tras el reintento la receta sigue con carne, Calidad la corrige con sustitutos MCP."""
+    from app.fake_responses import adjuster
+
+    def stubborn(system, user):
+        data = adjuster(system, user)
+        data["recipe"]["ingredients"].insert(0, {"name": "pollo", "quantity": "300 g"})
+        return data
+
+    fake_llm.responders["[AGENTE:AJUSTADOR]"] = stubborn
+    client.post(f"/api/sessions/{session_id}/suggestions",
+                json={"ingredients": ["pollo", "arroz", "cebolla"], "max_recipes": 1})
+    body = client.post(f"/api/sessions/{session_id}/chat", json={"message": "Hazla vegetariana"}).json()
+    recipe = body["recipes"][0]
+    assert "pollo" not in [i["name"] for i in recipe["ingredients"]]
+    assert recipe["warnings"] == []
+    assert any("auto-corrección" in s["action"] for s in body["trace"])

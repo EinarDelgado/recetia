@@ -147,3 +147,36 @@ def test_rn11_no_hereda_si_el_usuario_pide_carne():
 def test_rn11_pedido_explicito_tiene_prioridad():
     c = rules.inherit_diet(rules.extract_constraints("hazla vegana"), ["vegetariano"], "hazla vegana")
     assert c.diet == "vegano"
+
+
+def test_autocorrect_dieta_reemplaza_en_ingredientes_pasos_y_titulo():
+    recipe = make_recipe(["pollo", "arroz"], title="Arroz con pollo")
+    recipe.steps = ["Dora el pollo", "Agrega el arroz", "Sirve"]
+    changes = rules.autocorrect(recipe, rules.Constraints(diet="vegetariano"), None,
+                                {"pollo": "tofu"}, PANTRY)
+    assert [i.name for i in recipe.ingredients] == ["tofu", "arroz"]
+    assert recipe.steps[0] == "Dora el tofu"
+    assert recipe.title == "Arroz con tofu"
+    assert changes == ["pollo → tofu"]
+
+
+def test_autocorrect_sin_sustituto_quita_el_ingrediente():
+    recipe = make_recipe(["jamón", "queso", "pan"])
+    rules.autocorrect(recipe, rules.Constraints(diet="vegetariano"), None, {"jamón": None}, PANTRY)
+    assert [i.name for i in recipe.ingredients] == ["queso", "pan"]
+
+
+def test_autocorrect_menos_ingredientes_quita_despensa():
+    original = make_recipe(["arroz", "huevo", "sal", "aceite"])
+    recipe = make_recipe(["arroz", "huevo", "sal", "aceite"])
+    rules.autocorrect(recipe, rules.Constraints(fewer_ingredients=True), original, {}, PANTRY)
+    assert len(recipe.ingredients) == 3
+    assert [i.name for i in recipe.ingredients][:2] == ["arroz", "huevo"]
+
+
+def test_autocorrect_exclusiones_y_porciones():
+    recipe = make_recipe(["arroz", "cebolla", "tomate"], servings=2)
+    changes = rules.autocorrect(recipe, rules.Constraints(exclusions=["cebolla"], servings=4), None, {}, PANTRY)
+    assert "cebolla" not in [i.name for i in recipe.ingredients]
+    assert recipe.servings == 4
+    assert changes == ["sin cebolla", "4 porciones"]

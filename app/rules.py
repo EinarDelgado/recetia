@@ -208,3 +208,55 @@ def duplicate_titles(recipes: list[Recipe], threshold: float = 0.6) -> dict[int,
                 duplicates[j] = recipes[i].title
                 break
     return duplicates
+
+
+def _replace_word(text: str, old: str, new: str) -> str:
+    return re.sub(rf"\b{re.escape(old)}\b", new, text, flags=re.IGNORECASE)
+
+
+def autocorrect(
+    recipe: Recipe,
+    constraints: Constraints,
+    original: Recipe | None,
+    diet_fixes: dict[str, str | None],
+    pantry: list[str],
+) -> list[str]:
+    """Corrección determinista de último recurso (después del bucle de reflexión).
+
+    - RN-05: reemplaza cada ingrediente que viola la dieta por su sustituto (o lo quita) en
+      ingredientes, pasos y título.
+    - RN-08: quita los ingredientes excluidos.
+    - RN-06: quita ingredientes de despensa hasta tener menos que la receta original.
+    Devuelve la lista de cambios aplicados (para la traza y la respuesta al usuario).
+    """
+    changes: list[str] = []
+    for bad, substitute in diet_fixes.items():
+        if substitute:
+            for ing in recipe.ingredients:
+                if ing.name == bad:
+                    ing.name = substitute
+            recipe.steps = [_replace_word(s, bad, substitute) for s in recipe.steps]
+            recipe.title = _replace_word(recipe.title, bad, substitute)
+            changes.append(f"{bad} → {substitute}")
+        else:
+            recipe.ingredients = [i for i in recipe.ingredients if i.name != bad]
+            changes.append(f"sin {bad}")
+    for excluded in constraints.exclusions:
+        ex = normalize_text(excluded)
+        before = len(recipe.ingredients)
+        recipe.ingredients = [i for i in recipe.ingredients if ex not in normalize_text(i.name)]
+        if len(recipe.ingredients) < before:
+            recipe.steps = [_replace_word(s, excluded, "").replace("  ", " ") for s in recipe.steps]
+            changes.append(f"sin {excluded}")
+    if constraints.fewer_ingredients and original is not None:
+        pantry_keys = {normalize_text(p) for p in pantry}
+        while len(recipe.ingredients) >= len(original.ingredients):
+            removable = [i for i in recipe.ingredients if normalize_text(i.name) in pantry_keys]
+            if not removable or len(recipe.ingredients) <= MIN_RECIPE_INGREDIENTS:
+                break
+            recipe.ingredients.remove(removable[-1])
+            changes.append(f"{removable[-1].name} al gusto (fuera de la lista)")
+    if constraints.servings and recipe.servings != constraints.servings:
+        recipe.servings = constraints.servings
+        changes.append(f"{constraints.servings} porciones")
+    return changes

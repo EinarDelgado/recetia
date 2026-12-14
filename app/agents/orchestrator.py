@@ -208,6 +208,8 @@ class Orchestrator:
                 )
                 if len(retry_issues) <= len(issues):
                     adjusted, summary, issues = retry, retry_summary, retry_issues
+            if issues:
+                issues = await self._autocorrect(adjusted, constraints, original, available, pantry, trace)
         except LLMError as exc:
             raise DomainError(f"El modelo de IA no respondió correctamente: {exc}") from exc
 
@@ -220,6 +222,23 @@ class Orchestrator:
         if issues:
             reply += " ⚠️ Revisa las advertencias de la receta."
         return adjusted, reply
+
+    async def _autocorrect(self, recipe: Recipe, constraints: rules.Constraints, original: Recipe,
+                           available: list[str], pantry: list[str], trace: Trace) -> list[str]:
+        """Último recurso determinista cuando el LLM no cumple tras el bucle de reflexión."""
+        with trace.step("Calidad", "auto-corrección determinista (MCP)") as step:
+            fixes: dict[str, str | None] = {}
+            if constraints.diet:
+                diet = await self.kb.check_diet([i.name for i in recipe.ingredients], constraints.diet)
+                for bad in diet["violations"]:
+                    options = await self.kb.get_substitutions(bad, constraints.diet)
+                    fixes[bad] = options[0] if options else None
+            changes = rules.autocorrect(recipe, constraints, original, fixes, pantry)
+            step.detail = ", ".join(changes) or "sin cambios posibles"
+        return await self.quality.review(
+            recipe, available, pantry, trace, constraints=constraints, original=original,
+            allow_substitutes=True,
+        )
 
 
 def _friendly(issue: str) -> str:
