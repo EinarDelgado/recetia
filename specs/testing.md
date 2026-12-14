@@ -28,6 +28,7 @@ Cada criterio de aceptación CA-xx está mapeado a su prueba en `specs/acceptanc
 | Versión | Pruebas | Cobertura | Eval: recetas OK | Eval: ajustes OK |
 |---------|---------|-----------|------------------|------------------|
 | 1.0 (antes de las mejoras) | 100 ✅ | 93.8 % | 10/10 (100 %) | 3/6 (50 %) |
+| 1.1 (reintento de red + auto-corrección, #17) | 112 ✅ | 95 % | 11/12 (92 %) | 6/6 (100 %) |
 
 Comandos:
 ```bash
